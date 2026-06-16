@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDF Chat Agent - RAG</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { 
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", sans-serif;
+      background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+      color: #1e293b;
+      line-height: 1.6;
+    }
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    .header {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+    .header h1 {
+      font-size: 32px;
+      font-weight: 600;
+      margin-bottom: 8px;
+      background: linear-gradient(135deg, #2563eb 0%, #1e40af 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .header p {
+      color: #64748b;
+      font-size: 14px;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 2fr;
+      gap: 24px;
+      margin-top: 24px;
+    }
+    .panel {
+      background: white;
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+      padding: 24px;
+    }
+    .panel h2 {
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 16px;
+      color: #1e293b;
+    }
+    .upload-area {
+      border: 2px dashed #cbd5e1;
+      border-radius: 8px;
+      padding: 32px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .upload-area:hover {
+      border-color: #2563eb;
+      background: #f0f9ff;
+    }
+    .upload-area.dragging {
+      border-color: #2563eb;
+      background: #eff6ff;
+    }
+    .upload-icon {
+      font-size: 32px;
+      margin-bottom: 12px;
+      color: #64748b;
+    }
+    .upload-text {
+      font-size: 13px;
+      color: #64748b;
+      margin-bottom: 4px;
+    }
+    .upload-hint {
+      font-size: 12px;
+      color: #94a3b8;
+    }
+    input[type="file"] { display: none; }
+    .btn {
+      background: #2563eb;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      margin-top: 12px;
+      width: 100%;
+    }
+    .btn:hover {
+      background: #1d4ed8;
+      transform: translateY(-1px);
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.2);
+    }
+    .btn:active { transform: translateY(0); }
+    .btn:disabled {
+      background: #cbd5e1;
+      cursor: not-allowed;
+      transform: none;
+    }
+    .status {
+      margin-top: 16px;
+      padding: 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      background: #f0fdf4;
+      color: #166534;
+      border-left: 3px solid #22c55e;
+      display: none;
+    }
+    .status.active { display: block; }
+    .status.error {
+      background: #fef2f2;
+      color: #991b1b;
+      border-left-color: #ef4444;
+    }
+    .chat-panel {
+      display: flex;
+      flex-direction: column;
+      height: calc(100vh - 280px);
+      max-height: 600px;
+    }
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      margin-bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-right: 8px;
+    }
+    .messages::-webkit-scrollbar {
+      width: 6px;
+    }
+    .messages::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .messages::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 3px;
+    }
+    .messages::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    .message {
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      line-height: 1.5;
+      animation: slideIn 0.2s ease;
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .message.user {
+      background: #dbeafe;
+      color: #1e40af;
+      margin-left: 40px;
+      text-align: right;
+    }
+    .message.assistant {
+      background: #f3f4f6;
+      color: #374151;
+      margin-right: 40px;
+    }
+    .message.error {
+      background: #fef2f2;
+      color: #991b1b;
+      margin-right: 40px;
+    }
+    .message.meta {
+      background: transparent;
+      color: #64748b;
+      font-size: 12px;
+      text-align: center;
+      margin: 0;
+      padding: 0;
+    }
+    .input-area {
+      display: flex;
+      gap: 8px;
+    }
+    input[type="text"] {
+      flex: 1;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-size: 13px;
+      transition: all 0.2s;
+    }
+    input[type="text"]:focus {
+      outline: none;
+      border-color: #2563eb;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+    }
+    input[type="text"]:disabled {
+      background: #f8fafc;
+      color: #cbd5e1;
+    }
+    .send-btn {
+      background: #2563eb;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+    }
+    .send-btn:hover {
+      background: #1d4ed8;
+    }
+    .send-btn:disabled {
+      background: #cbd5e1;
+      cursor: not-allowed;
+    }
+    .pdf-info {
+      margin-top: 16px;
+      padding: 12px;
+      background: #f8fafc;
+      border-radius: 6px;
+      font-size: 12px;
+      color: #64748b;
+      border-left: 3px solid #3b82f6;
+    }
+    .pdf-name {
+      font-weight: 600;
+      color: #1e293b;
+    }
+    .loader {
+      display: inline-block;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: #2563eb;
+      margin-left: 4px;
+      animation: bounce 1.4s infinite;
+    }
+    .loader:nth-child(2) {
+      animation-delay: 0.2s;
+    }
+    .loader:nth-child(3) {
+      animation-delay: 0.4s;
+    }
+    @keyframes bounce {
+      0%, 100% { opacity: 0.3; }
+      50% { opacity: 1; }
+    }
+    .empty-state {
+      text-align: center;
+      color: #94a3b8;
+      padding: 40px 20px;
+      font-size: 13px;
+    }
+    .empty-state-icon {
+      font-size: 32px;
+      margin-bottom: 12px;
+      opacity: 0.5;
+    }
+    @media (max-width: 768px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+      .message.user { margin-left: 20px; }
+      .message.assistant { margin-right: 20px; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>📄 PDF Chat Agent</h1>
+    <p>Upload a PDF and ask questions using RAG with semantic search</p>
+  </div>
+
+  <div class="layout">
+    <!-- Left Panel: Upload & Status -->
+    <div class="panel">
+      <h2>Upload PDF</h2>
+      <div class="upload-area" id="uploadArea">
+        <div class="upload-icon">📤</div>
+        <div class="upload-text">Click or drag PDF here</div>
+        <div class="upload-hint">Max 10MB</div>
+        <input type="file" id="fileInput" accept=".pdf">
+        <button class="btn" id="selectBtn">Select File</button>
+      </div>
+      
+      <div class="status" id="status"></div>
+      <div class="pdf-info" id="pdfInfo" style="display: none;"></div>
+    </div>
+
+    <!-- Right Panel: Chat -->
+    <div class="panel">
+      <h2>Chat</h2>
+      <div class="chat-panel">
+        <div class="messages" id="messages">
+          <div class="empty-state">
+            <div class="empty-state-icon">💬</div>
+            <div>Upload a PDF to start asking questions</div>
+          </div>
+        </div>
+        <div class="input-area">
+          <input 
+            type="text" 
+            id="queryInput" 
+            placeholder="Ask a question about the PDF..." 
+            disabled
+          >
+          <button class="send-btn" id="sendBtn" disabled>→</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/js-sha256/0.9.0/sha256.min.js"></script>
+<script>
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+  const state = {
+    pdfLoaded: false,
+    pdfText: '',
+    chunks: [],
+    embeddings: [],
+    fileName: '',
+    processing: false
+  };
+
+  // Simple embedding using TF-IDF inspired approach
+  function getSimpleEmbedding(text) {
+    const words = text.toLowerCase().split(/\s+/).slice(0, 100);
+    const embedding = new Array(128).fill(0);
+    for (let i = 0; i < words.length; i++) {
+      const hash = sha256(words[i]).charCodeAt(0);
+      embedding[(hash * 31 + i) % 128] += 1;
+    }
+    const norm = Math.sqrt(embedding.reduce((a, b) => a + b * b, 0));
+    return norm > 0 ? embedding.map(x => x / norm) : embedding;
+  }
+
+  function cosineSimilarity(a, b) {
+    return a.reduce((sum, ai, i) => sum + ai * b[i], 0);
+  }
+
+  function retrieveRelevantChunks(query, topK = 3) {
+    if (state.chunks.length === 0) return [];
+    
+    const queryEmbedding = getSimpleEmbedding(query);
+    const scores = state.embeddings.map((emb, idx) => ({
+      idx,
+      score: cosineSimilarity(queryEmbedding, emb)
+    }));
+    
+    return scores
+      .sort((a, b) => b.score - a.score)
+      .slice(0, topK)
+      .map(s => state.chunks[s.idx]);
+  }
+
+  function chunkText(text, chunkSize = 400) {
+    const chunks = [];
+    const sentences = text.match(/[^.!?]+[.!?]+/g) || [text];
+    let currentChunk = '';
+    
+    for (const sentence of sentences) {
+      if ((currentChunk + sentence).length > chunkSize && currentChunk) {
+        chunks.push(currentChunk.trim());
+        currentChunk = sentence;
+      } else {
+        currentChunk += sentence;
+      }
+    }
+    
+    if (currentChunk) chunks.push(currentChunk.trim());
+    return chunks;
+  }
+
+  async function extractPdfText(file) {
+    const arrayBuffer = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument(arrayBuffer).promise;
+    let fullText = '';
+
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const textContent = await page.getTextContent();
+      const pageText = textContent.items.map(item => item.str).join(' ');
+      fullText += `[Page ${i}]\n${pageText}\n\n`;
+    }
+
+    return fullText;
+  }
+
+  function showStatus(message, isError = false) {
+    const el = document.getElementById('status');
+    el.textContent = message;
+    el.classList.add('active');
+    if (isError) {
+      el.classList.add('error');
+    } else {
+      el.classList.remove('error');
+    }
+  }
+
+  function clearStatus() {
+    const el = document.getElementById('status');
+    el.classList.remove('active', 'error');
+  }
+
+  function addMessage(text, type = 'assistant') {
+    const messagesEl = document.getElementById('messages');
+    if (messagesEl.querySelector('.empty-state')) {
+      messagesEl.innerHTML = '';
+    }
+
+    const messageEl = document.createElement('div');
+    messageEl.className = `message ${type}`;
+    messageEl.textContent = text;
+    messagesEl.appendChild(messageEl);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  async function processQuery(query) {
+    state.processing = true;
+    document.getElementById('queryInput').disabled = true;
+    document.getElementById('sendBtn').disabled = true;
+
+    try {
+      addMessage(query, 'user');
+      addMessage('', 'assistant'); // Placeholder for streaming
+
+      const relevantChunks = retrieveRelevantChunks(query, 3);
+      const context = relevantChunks.join('\n\n---\n\n');
+
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-6',
+          max_tokens: 500,
+          messages: [{
+            role: 'user',
+            content: `You are a helpful assistant analyzing a PDF document. Using the provided context from the document, answer the user's question concisely and directly.
+
+Context from PDF:
+${context}
+
+User question: ${query}
+
+If the answer is not in the provided context, say so clearly.`
+          }]
+        })
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error?.message || 'API request failed');
+      }
+
+      const data = await response.json();
+      const answer = data.content[0].text;
+
+      // Replace placeholder with actual answer
+      const messagesEl = document.getElementById('messages');
+      const lastMessage = messagesEl.lastChild;
+      lastMessage.textContent = answer;
+
+      // Show retrieved chunks info
+      addMessage(`📌 Retrieved ${relevantChunks.length} relevant sections from PDF`, 'meta');
+
+    } catch (error) {
+      addMessage(`Error: ${error.message}`, 'error');
+    } finally {
+      state.processing = false;
+      document.getElementById('queryInput').disabled = false;
+      document.getElementById('sendBtn').disabled = false;
+      document.getElementById('queryInput').focus();
+    }
+  }
+
+  document.getElementById('selectBtn').addEventListener('click', () => {
+    document.getElementById('fileInput').click();
+  });
+
+  document.getElementById('fileInput').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    if (file.size > 10 * 1024 * 1024) {
+      showStatus('File too large (max 10MB)', true);
+      return;
+    }
+
+    showStatus('Extracting text from PDF...');
+
+    try {
+      const text = await extractPdfText(file);
+      state.pdfText = text;
+      state.fileName = file.name;
+      
+      showStatus('Chunking and embedding text...');
+      
+      state.chunks = chunkText(text, 400);
+      state.embeddings = state.chunks.map(chunk => getSimpleEmbedding(chunk));
+      
+      state.pdfLoaded = true;
+      clearStatus();
+
+      // Update UI
+      document.getElementById('queryInput').disabled = false;
+      document.getElementById('sendBtn').disabled = false;
+      
+      const pdfInfo = document.getElementById('pdfInfo');
+      pdfInfo.innerHTML = `
+        <div class="pdf-name">${state.fileName}</div>
+        <div>${state.chunks.length} chunks • ${Math.round(state.pdfText.length / 1024)}KB</div>
+      `;
+      pdfInfo.style.display = 'block';
+
+      // Clear chat
+      const messagesEl = document.getElementById('messages');
+      messagesEl.innerHTML = '<div class="empty-state"><div class="empty-state-icon">✅</div><div>PDF loaded! Ask a question</div></div>';
+
+    } catch (error) {
+      showStatus(`Error: ${error.message}`, true);
+    }
+  });
+
+  document.getElementById('uploadArea').addEventListener('click', () => {
+    if (!state.processing) document.getElementById('fileInput').click();
+  });
+
+  document.getElementById('uploadArea').addEventListener('dragover', (e) => {
+    e.preventDefault();
+    document.getElementById('uploadArea').classList.add('dragging');
+  });
+
+  document.getElementById('uploadArea').addEventListener('dragleave', () => {
+    document.getElementById('uploadArea').classList.remove('dragging');
+  });
+
+  document.getElementById('uploadArea').addEventListener('drop', (e) => {
+    e.preventDefault();
+    document.getElementById('uploadArea').classList.remove('dragging');
+    const file = e.dataTransfer.files[0];
+    if (file?.type === 'application/pdf') {
+      document.getElementById('fileInput').files = e.dataTransfer.files;
+      const event = new Event('change', { bubbles: true });
+      document.getElementById('fileInput').dispatchEvent(event);
+    }
+  });
+
+  document.getElementById('sendBtn').addEventListener('click', () => {
+    const query = document.getElementById('queryInput').value.trim();
+    if (query && state.pdfLoaded && !state.processing) {
+      processQuery(query);
+      document.getElementById('queryInput').value = '';
+    }
+  });
+
+  document.getElementById('queryInput').addEventListener('keypress', (e) => {
+    if (e.key === 'Enter' && !state.processing) {
+      document.getElementById('sendBtn').click();
+    }
+  });
+</script>
+</body>
+</html>
